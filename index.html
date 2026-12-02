@@ -255,6 +255,12 @@ code {
 }
 ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; color: var(--muted); }
 ul b { color: var(--ink); font-weight: 700; }
+a { color: var(--accent); font-weight: 600; text-underline-offset: 2px; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.check { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; min-height: 32px; }
+.check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.subfields { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1.5px dashed var(--line); border-radius: 6px; }
+.rows > div.split > span:first-child { font-weight: 400; }
 </style>
 </head>
 <body>
@@ -276,11 +282,13 @@ ul b { color: var(--ink); font-weight: 700; }
     </div>
     <div class="bar-thick"></div>
     <div class="kcal-row">
-      <div class="name">Extra calories<small>burned by talking</small></div>
+      <div class="name"><span id="kcalName">Extra calories</span><small id="kcalSub">burned by talking</small></div>
       <div class="num" id="kcal">0.0</div>
     </div>
     <div class="bar-mid"></div>
     <div class="rows">
+      <div class="split" id="rowRest" hidden><span>Resting calories</span><span id="sRest">0.0</span></div>
+      <div class="split" id="rowTalk" hidden><span>Talking calories</span><span id="sTalk">0.0</span></div>
       <div><span>Time you spoke</span><span id="sTime">0:00</span></div>
       <div class="sub"><span>Share of the recording</span><span id="sShare">0%</span></div>
       <div><span id="sLoudSub">Loudness vs your normal</span><span id="sLoud">0 dB</span></div>
@@ -297,7 +305,7 @@ ul b { color: var(--ink); font-weight: 700; }
         <span><i class="k-norm"></i>Your normal level</span>
       </div>
     </div>
-    <p class="foot"><b id="equiv"></b> Extra calories are on top of what you would burn sitting quietly. A fun estimate, built on thin science.</p>
+    <p class="foot"><b id="equiv"></b> <span id="footText">Extra calories are on top of what you would burn sitting quietly.</span> A fun estimate, built on thin science.</p>
   </section>
 
   <section class="block">
@@ -314,6 +322,24 @@ ul b { color: var(--ink); font-weight: 700; }
       <div class="field">
         <label for="hours">Hours spoken</label>
         <input type="number" id="hours" inputmode="decimal" min="0" max="24" step="0.25" placeholder="optional">
+      </div>
+    </div>
+    <label class="check" for="restOn"><input type="checkbox" id="restOn"> Include resting calories</label>
+    <div class="subfields" id="restFields" hidden>
+      <p class="note">Fill in all three for a personal resting rate. Otherwise the page uses 1 kcal per kg per hour.</p>
+      <div class="row">
+        <div class="field">
+          <label for="sex">Sex</label>
+          <select id="sex"><option value="">Not set</option><option value="f">Female</option><option value="m">Male</option></select>
+        </div>
+        <div class="field">
+          <label for="age">Age</label>
+          <input type="number" id="age" inputmode="numeric" min="15" max="100" step="1" placeholder="years">
+        </div>
+        <div class="field">
+          <label for="height" id="heightLabel">Height (cm)</label>
+          <input type="number" id="height" inputmode="decimal" min="50" max="250" step="0.5" placeholder="cm">
+        </div>
       </div>
     </div>
     <div class="row">
@@ -345,8 +371,10 @@ ul b { color: var(--ink); font-weight: 700; }
       <li><b>L, loudness factor.</b> 1.0 at your normal level. Adds 10% per dB louder and 5% per dB quieter, up to 2.5.</li>
       <li><b>R, pace factor.</b> Your syllable rate divided by your normal rate, kept between 0.7 and 1.5.</li>
       <li><b>Hours spoken.</b> If you enter hours, that figure is used with the average L and R from the recording. If you leave it empty, only the moments the mic hears a voice near your normal level are counted.</li>
+      <li><b>Resting calories</b>, when included, are added for the same time: the hours you entered, or the full length of the recording. With sex, age and height they come from the Mifflin-St Jeor equation; without them, from 1 kcal per kg per hour.</li>
       <li>The L and R slopes are assumptions. Studies show louder and faster speech costs more, but not by how much per dB or per syllable.</li>
     </ul>
+    <p class="note">The full method, its sources and its limits are in the <a href="https://github.com/cummadis/talk-calorie-counter#readme">README on GitHub</a>.</p>
   </section>
 </main>
 
@@ -483,12 +511,17 @@ function exampleFrames() {
         if (s.weight) $("weight").value = s.weight;
         if (s.unit) $("unit").value = s.unit;
         if (s.calib && isFinite(s.calib.level)) state.calib = s.calib;
+        if (s.restOn) $("restOn").checked = true;
+        if (s.sex) $("sex").value = s.sex;
+        if (s.age) $("age").value = s.age;
+        if (s.height) $("height").value = s.height;
       }
     } catch (e) {}
   }
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ weight: $("weight").value, unit: $("unit").value, calib: state.calib }));
+      localStorage.setItem(KEY, JSON.stringify({ weight: $("weight").value, unit: $("unit").value, calib: state.calib,
+        restOn: $("restOn").checked, sex: $("sex").value, age: $("age").value, height: $("height").value }));
     } catch (e) {}
   }
   function kg() {
@@ -496,6 +529,17 @@ function exampleFrames() {
     if (!isFinite(w) || w <= 0) w = 70;
     return $("unit").value === "lb" ? w * 0.45359237 : w;
   }
+  // resting kcal per hour: Mifflin-St Jeor when sex, age and height are all set, else 1 kcal per kg per hour
+  function restPerHour() {
+    var sex = $("sex").value, age = parseFloat($("age").value), ht = parseFloat($("height").value);
+    if ($("unit").value === "lb") ht = ht * 2.54;
+    if (sex && isFinite(age) && age > 0 && isFinite(ht) && ht > 0) {
+      var day = 10 * kg() + 6.25 * ht - 5 * age + (sex === "m" ? 5 : -161);
+      return { perHour: Math.max(0, day) / 24, personal: true };
+    }
+    return { perHour: kg(), personal: false };
+  }
+  function fmt(v) { return v < 100 ? v.toFixed(1) : String(Math.round(v)); }
   function mmss(sec) {
     sec = Math.round(sec);
     return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
@@ -521,10 +565,30 @@ function exampleFrames() {
     var useHours = isFinite(hrs) && hrs > 0;
     var shown = useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * hrs : 0) : r.kcal;
     $("serving").textContent = useHours ? hrs + (hrs === 1 ? " hour" : " hours") + " of talking like this" : "1 recording (" + mmss(r.duration) + ")";
-    $("kcal").textContent = shown < 100 ? shown.toFixed(1) : Math.round(shown);
+    var restOn = $("restOn").checked;
+    $("restFields").hidden = !restOn;
+    $("heightLabel").textContent = $("unit").value === "lb" ? "Height (in)" : "Height (cm)";
+    $("height").placeholder = $("unit").value === "lb" ? "inches" : "cm";
+    var talk = shown;
+    if (restOn) {
+      var rp = restPerHour();
+      var restK = rp.perHour * (useHours ? hrs : r.duration / 3600);
+      shown = talk + restK;
+      $("sRest").textContent = fmt(restK) + " kcal";
+      $("sTalk").textContent = fmt(talk) + " kcal";
+      $("footText").textContent = "Total adds what your body burns at rest over the same time" + (rp.personal ? ", from your sex, age and height." : ", at 1 kcal per kg per hour.");
+    } else {
+      $("footText").textContent = "Extra calories are on top of what you would burn sitting quietly.";
+    }
+    $("rowRest").hidden = !restOn;
+    $("rowTalk").hidden = !restOn;
+    $("kcalName").textContent = restOn ? "Total calories" : "Extra calories";
+    $("kcalSub").textContent = restOn ? "resting plus talking" : "burned by talking";
+    $("kcal").textContent = fmt(shown);
     var halves = Math.round(shown / 7 * 2) / 2;
     $("equiv").textContent = !r.ok ? "No speech found yet."
       : halves < 0.5 ? "Less than half an almond."
+      : shown >= 100 ? "About " + Math.round(shown / 7) + " almonds."
       : "About " + halves + (halves === 1 ? " almond." : " almonds.");
     $("sTime").textContent = mmss(r.voicedSec);
     $("sShare").textContent = (r.duration > 0 ? Math.round(100 * r.voicedSec / r.duration) : 0) + "%";
@@ -693,6 +757,9 @@ function exampleFrames() {
   $("weight").addEventListener("input", function () { save(); run(); });
   $("unit").addEventListener("change", function () { save(); run(); });
   $("hours").addEventListener("input", render);
+  ["restOn", "sex", "age", "height"].forEach(function (id) {
+    $(id).addEventListener(id === "restOn" || id === "sex" ? "change" : "input", function () { save(); render(); });
+  });
   window.addEventListener("resize", draw);
   try {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
