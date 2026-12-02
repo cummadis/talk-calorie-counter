@@ -9,10 +9,20 @@ It is a fun estimate, not a medical or fitness measurement. The science behind t
 ## How to use it
 
 1. Enter your weight.
-2. Tap **Record live** and talk, or choose an audio recording.
-3. Optional: enter **Hours spoken** to scale the result to a longer stretch of talking.
-4. Optional: tick **Include resting calories** to see the total, not just the extra from talking.
-5. For better loudness readings, record yourself reading aloud for 30 seconds at a comfortable volume and tap **Save this clip as my normal voice**.
+2. First time: tap **Record my normal voice** and read the passage on screen for 30 seconds. Later recordings are compared with it.
+3. Tap **Record live** and talk, or choose an audio recording.
+4. Optional: enter **Hours** to scale the result to a longer stretch, and choose whether those hours are **my talking** or a **conversation**.
+5. Optional: tick **Include resting calories** to see the total, not just the extra from talking.
+6. Tap **Save to history** to keep a daily and weekly total, or **Share result** to send it to someone.
+
+### Install it like an app
+
+Open the page on your phone, then:
+
+- **Android (Chrome):** menu, then **Add to home screen** or **Install app**.
+- **iPhone (Safari):** Share button, then **Add to Home Screen**.
+
+It then opens full screen with its own icon, and works offline after the first visit.
 
 ## The equation
 
@@ -58,6 +68,16 @@ The page counts syllable-like peaks in the loudness envelope. R is your rate div
 
 **The per-dB and per-syllable slopes are assumptions.** The studies show the direction of the effect, not a clean figure per dB or per syllable.
 
+### Hours of conversation
+
+People usually know how long a conversation lasted, not how long they themselves were talking. When **Hours of** is set to **conversation**:
+
+```
+hours spoken = conversation hours × your share
+```
+
+Your share is the percentage you type, otherwise the share of the recording in which your voice was heard, otherwise 45% (for the built-in example). Resting calories, if included, cover the whole conversation, because you are sitting through all of it.
+
 ### Resting calories (optional)
 
 When **Include resting calories** is on, the page adds what your body burns at rest over the same time:
@@ -79,11 +99,12 @@ Talking calories are unchanged either way; the page shows both lines and their s
 Everything runs in your browser. **No audio is uploaded or stored.** The page reads loudness every 20 ms and keeps only those numbers.
 
 1. **Background level:** the quietest 10% of the recording.
-2. **Your normal level:** the saved calibration clip if you have one. Otherwise, the typical level of the loudest stretches in this recording.
-3. **Your speech:** moments within 12 dB of your normal level count as you talking. Quieter voices, such as the other person in a conversation farther from the mic, are left out.
-4. **Syllables:** peaks in the smoothed loudness at least 3 dB above their surroundings.
+2. **Peak level:** the typical loudness of your syllable peaks, from your calibration clip or from this recording.
+3. **Your speech:** moments within 12 dB of your peak level count as you talking. Quieter voices, such as the other person in a conversation farther from the mic, are left out.
+4. **Normal level:** the typical 2-second average of your speech. Loudness is compared against this, using 2-second averages, so the normal rise and fall of syllables does not count as shouting.
+5. **Syllables:** peaks in the smoothed loudness at least 3 dB above their surroundings.
 
-Weight, settings and your calibration are kept in your browser's local storage on that device only.
+Weight, settings, calibration and history are kept in your browser's local storage on that device only. Nothing is sent anywhere. Clearing your browser data clears them.
 
 ## Known limits
 
@@ -92,6 +113,44 @@ Weight, settings and your calibration are kept in your browser's local storage o
 - A loud person next to you, or a phone placed between two speakers, will be counted as you.
 - Gesturing, standing, laughing and emotional arousal are ignored, though they may burn more than the speech itself.
 - One older study found normal-volume speech hard to tell apart from silence.
+
+## Validating the numbers
+
+### Automated tests
+
+`tests/core.test.mjs` runs the same model code the page uses against synthetic loudness tracks and checks that it behaves the way the studies describe:
+
+- silence burns nothing extra
+- normal speech costs about 0.25 MET
+- calories scale with body weight
+- louder and quieter than normal both cost more (the U-shape)
+- faster speech costs more
+- the loudness factor never passes 2.5
+- a quieter, farther voice is not counted as yours
+- your normal voice reads as normal even when syllables are peaky
+
+Run them with Node 20 or newer:
+
+```
+node --test tests/core.test.mjs
+```
+
+They also run on every push through GitHub Actions.
+
+These tests check that the model is consistent with the evidence. They cannot show that the absolute numbers are right.
+
+### Checking it yourself
+
+1. Save your normal voice.
+2. Record 30 seconds each of quiet, normal and loud reading.
+3. The loudness factor should read near 1.0 for normal and above 1.0 for both quiet and loud.
+4. Record yourself reading the calibration passage once through at your normal pace. It has about 110 syllables, so 110 divided by the seconds it took should be close to the page's syllables per second.
+
+A fitness watch is not a useful comparison: watches estimate calories from heart rate, which barely changes when you talk. The only real check is indirect calorimetry (measuring oxygen use with a lab mask), which is how the studies below were done.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Sources
 

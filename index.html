@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Talk Calorie Counter</title>
+<meta name="description" content="Estimate the calories you burn by talking, from your phone's microphone.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Talk Calorie Counter">
+<meta property="og:description" content="How many calories does talking burn? Measure it with your phone's mic.">
+<meta property="og:url" content="https://cummadis.github.io/talk-calorie-counter/">
+<meta property="og:image" content="https://cummadis.github.io/talk-calorie-counter/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
@@ -261,6 +274,17 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .subfields { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1.5px dashed var(--line); border-radius: 6px; }
 .rows > div.split > span:first-child { font-weight: 400; }
+.actions { display: flex; flex-direction: column; gap: 8px; margin-top: -16px; }
+.status { font-size: 14.5px; font-weight: 600; }
+.status:empty { display: none; }
+.calpanel { border: 2px solid var(--ink); background: var(--surface); padding: 14px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.count b { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.passage { font-size: 18px; line-height: 1.6; max-width: 60ch; }
+#histChart { height: 130px; }
+ul.histlist { list-style: none; padding: 0; gap: 0; color: var(--ink); }
+.histlist li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.histlist li span { color: var(--muted); }
+.histlist li b { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -308,6 +332,14 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     <p class="foot"><b id="equiv"></b> <span id="footText">Extra calories are on top of what you would burn sitting quietly.</span> A fun estimate, built on thin science.</p>
   </section>
 
+  <div class="actions">
+    <div class="row">
+      <button type="button" id="saveHist" class="primary" disabled>Save to history</button>
+      <button type="button" id="shareBtn" disabled>Share result</button>
+    </div>
+    <p class="status" id="actMsg" role="status"></p>
+  </div>
+
   <section class="block">
     <h2>Measure your talking</h2>
     <div class="row">
@@ -319,9 +351,19 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
         <label for="unit">Unit</label>
         <select id="unit"><option value="kg">kg</option><option value="lb">lb</option></select>
       </div>
+    </div>
+    <div class="row">
       <div class="field">
-        <label for="hours">Hours spoken</label>
+        <label for="hours">Hours</label>
         <input type="number" id="hours" inputmode="decimal" min="0" max="24" step="0.25" placeholder="optional">
+      </div>
+      <div class="field">
+        <label for="hoursMode">Hours of</label>
+        <select id="hoursMode"><option value="talk">my talking</option><option value="conv">conversation</option></select>
+      </div>
+      <div class="field" id="shareField" hidden>
+        <label for="share">Your share (%)</label>
+        <input type="number" id="share" inputmode="numeric" min="5" max="100" step="5" placeholder="45">
       </div>
     </div>
     <label class="check" for="restOn"><input type="checkbox" id="restOn"> Include resting calories</label>
@@ -349,18 +391,38 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
       </label>
     </div>
     <p class="msg" id="msg" role="status"></p>
-    <p class="note" id="howto">Live recording is not available in this view. Record with your phone's voice recorder and choose the file here, or open the downloaded copy of this page in a browser to record live.</p>
-    <p class="note">Leave hours empty to count only what was recorded. Enter hours to apply the recording's loudness and pace factors to that much talking.</p>
+    <p class="note" id="howto">Live recording is not available in this browser. Record with your phone's voice recorder and choose the file here.</p>
+    <p class="note">Leave hours empty to count only what was recorded. Enter hours to apply the recording's loudness and pace to that much time. Pick conversation if the hours include other people talking: only your share counts as talking, and resting calories cover the whole time.</p>
   </section>
 
   <section class="block">
     <h2>Your normal voice</h2>
     <p class="note" id="calStatus"></p>
+    <div class="row"><button type="button" id="calBtn" class="primary" hidden>Record my normal voice (30 seconds)</button></div>
+    <div class="calpanel" id="calPanel" hidden>
+      <p class="count"><b id="calCount">30</b> seconds left. Read this aloud in your everyday voice:</p>
+      <p class="passage">I usually talk at about this speed when I am explaining something to a friend. This morning I walked to the market, picked up some bread, a bag of oranges and a bunch of fresh basil, then stopped for a coffee on the way home. The weather kept changing, so I carried an umbrella the whole time and never opened it once. When you reach the end, start again from the top and keep going until the timer runs out.</p>
+      <button type="button" id="calCancel">Cancel</button>
+    </div>
+    <p class="status" id="calMsg" role="status"></p>
     <div class="row">
       <button type="button" id="saveCal" disabled>Save this clip as my normal voice</button>
       <button type="button" id="clearCal" hidden>Forget my normal voice</button>
     </div>
-    <p class="note">Read aloud for 30 seconds at a comfortable volume, measure that clip, then save it. Later clips are compared against it.</p>
+    <p class="note">No live mic? Record yourself reading the passage for 30 seconds, measure that file, then save it. Live and recorded audio have different levels, so your normal voice applies only to the same kind of audio it came from.</p>
+  </section>
+
+  <section class="block">
+    <h2>Your history</h2>
+    <div class="rows">
+      <div><span>Today</span><span id="hToday">0.0 kcal</span></div>
+      <div><span>Last 7 days</span><span id="hWeek">0.0 kcal</span></div>
+    </div>
+    <canvas id="histChart" role="img" aria-label="Talking calories saved for each of the last 7 days"></canvas>
+    <p class="note" id="histEmpty">Nothing saved yet. Measure your talking, then tap Save to history.</p>
+    <ul class="histlist" id="histList"></ul>
+    <div class="row"><button type="button" id="clearHist" hidden>Clear history</button></div>
+    <p class="note">History is kept in this browser on this device only. Totals count talking calories.</p>
   </section>
 
   <section class="block">
@@ -370,7 +432,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
       <li><b>0.25</b> is the extra effort of talking over sitting quietly, in METs. Published tables put it between about 0.1 and 0.3.</li>
       <li><b>L, loudness factor.</b> 1.0 at your normal level. Adds 10% per dB louder and 5% per dB quieter, up to 2.5.</li>
       <li><b>R, pace factor.</b> Your syllable rate divided by your normal rate, kept between 0.7 and 1.5.</li>
-      <li><b>Hours spoken.</b> If you enter hours, that figure is used with the average L and R from the recording. If you leave it empty, only the moments the mic hears a voice near your normal level are counted.</li>
+      <li><b>Hours spoken.</b> If you leave hours empty, only the moments the mic hears a voice near your normal level are counted. If you enter hours of your talking, that figure is used with the average L and R from the recording. If you enter hours of conversation, it is multiplied by your share: the value you type, or the share measured in the recording, or 45% for the example.</li>
       <li><b>Resting calories</b>, when included, are added for the same time: the hours you entered, or the full length of the recording. With sex, age and height they come from the Mifflin-St Jeor equation; without them, from 1 kcal per kg per hour.</li>
       <li>The L and R slopes are assumptions. Studies show louder and faster speech costs more, but not by how much per dB or per syllable.</li>
     </ul>
@@ -399,16 +461,17 @@ function analyze(db, dt, calib, kg) {
   for (var i = 0; i < n; i++) if (db[i] > floor + 12) loud.push(db[i]);
   if (loud.length < 10) return out;
 
-  var comfort;
-  if (calib) {
-    comfort = calib.level;
+  // peak level: typical loudness of your syllable peaks, used to decide what counts as your voice
+  var peakRef;
+  if (calib && isFinite(calib.peak)) {
+    peakRef = calib.peak;
   } else {
     var p75 = pct(loud, 0.75);
     var top = loud.filter(function (v) { return v > p75 - 12; });
-    comfort = pct(top, 0.5);
+    peakRef = pct(top, 0.5);
   }
-  out.comfort = comfort;
-  var thr = Math.max(comfort - 12, floor + 6);
+  out.peak = peakRef;
+  var thr = Math.max(peakRef - 12, floor + 6);
 
   var voiced = out.voiced;
   for (i = 0; i < n; i++) voiced[i] = db[i] > thr ? 1 : 0;
@@ -450,18 +513,25 @@ function analyze(db, dt, calib, kg) {
   var meanRate = pCount / voicedSec;
   var refRate = calib && calib.rate > 0 ? calib.rate : meanRate;
 
+  // loudness is judged on 2-second averages, so normal syllable ups and downs do not count as loud
   var win = Math.max(1, Math.round(2 / dt));
-  var metSec = 0, sumL = 0, sumR = 0, sumD = 0;
+  var wins = [], means = [];
   for (var s = 0; s < n; s += win) {
-    var e = Math.min(n, s + win), vs = 0, pk = 0;
-    for (i = s; i < e; i++) { vs += voiced[i]; pk += peak[i]; }
-    var vsec = vs * dt;
-    var r = (vsec >= 0.4 && refRate > 0) ? clamp((pk / vsec) / refRate, 0.7, 1.5) : 1;
+    var e = Math.min(n, s + win), vs = 0, pk = 0, sum = 0;
+    for (i = s; i < e; i++) { vs += voiced[i]; pk += peak[i]; if (voiced[i]) sum += db[i]; }
     if (!vs) continue;
-    // loudness is judged on the 2-second average, so normal syllable ups and downs do not count as loud
-    var dsum = 0;
-    for (i = s; i < e; i++) if (voiced[i]) dsum += db[i] - comfort;
-    var d = dsum / vs;
+    wins.push({ vs: vs, pk: pk, mean: sum / vs });
+    if (vs * dt >= 0.4) means.push(sum / vs);
+  }
+  // normal level: the typical 2-second average of your speech, from calibration or from this recording
+  var comfort = calib ? calib.level : (means.length ? pct(means, 0.5) : peakRef - 6);
+  out.comfort = comfort;
+
+  var metSec = 0, sumL = 0, sumR = 0, sumD = 0;
+  for (var w = 0; w < wins.length; w++) {
+    var vs = wins[w].vs, vsec = vs * dt;
+    var r = (vsec >= 0.4 && refRate > 0) ? clamp((wins[w].pk / vsec) / refRate, 0.7, 1.5) : 1;
+    var d = wins[w].mean - comfort, dsum = d * vs;
     var L = Math.min(2.5, 1 + (d > 0 ? 0.10 * d : -0.05 * d));
     metSec += 0.25 * L * r * vsec;
     sumL += L * vs; sumR += r * vs; sumD += dsum;
@@ -502,7 +572,7 @@ function exampleFrames() {
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var KEY = "talkcal.v1";
-  var state = { frames: exampleFrames(), src: "example", calib: null, result: null, live: null };
+  var state = { frames: exampleFrames(), src: "example", calib: null, result: null, live: null, cal: null };
 
   function load() {
     try {
@@ -510,18 +580,21 @@ function exampleFrames() {
       if (s) {
         if (s.weight) $("weight").value = s.weight;
         if (s.unit) $("unit").value = s.unit;
-        if (s.calib && isFinite(s.calib.level)) state.calib = s.calib;
+        if (s.calib && s.calib.v === 2 && isFinite(s.calib.level)) state.calib = s.calib;
         if (s.restOn) $("restOn").checked = true;
         if (s.sex) $("sex").value = s.sex;
         if (s.age) $("age").value = s.age;
         if (s.height) $("height").value = s.height;
+        if (s.hoursMode) $("hoursMode").value = s.hoursMode;
+        if (s.share) $("share").value = s.share;
       }
     } catch (e) {}
   }
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({ weight: $("weight").value, unit: $("unit").value, calib: state.calib,
-        restOn: $("restOn").checked, sex: $("sex").value, age: $("age").value, height: $("height").value }));
+        restOn: $("restOn").checked, sex: $("sex").value, age: $("age").value, height: $("height").value,
+        hoursMode: $("hoursMode").value, share: $("share").value }));
     } catch (e) {}
   }
   function kg() {
@@ -540,6 +613,13 @@ function exampleFrames() {
     return { perHour: kg(), personal: false };
   }
   function fmt(v) { return v < 100 ? v.toFixed(1) : String(Math.round(v)); }
+  // food comparison: an almond is about 7 kcal
+  function almonds(k) {
+    if (k >= 100) return Math.round(k / 7) + " almonds";
+    var h = Math.round(k / 7 * 2) / 2;
+    if (h < 0.5) return "less than half an almond";
+    return h + (h === 1 ? " almond" : " almonds");
+  }
   function mmss(sec) {
     sec = Math.round(sec);
     return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
@@ -563,8 +643,18 @@ function exampleFrames() {
 
     var hrs = parseFloat($("hours").value);
     var useHours = isFinite(hrs) && hrs > 0;
-    var shown = useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * hrs : 0) : r.kcal;
-    $("serving").textContent = useHours ? hrs + (hrs === 1 ? " hour" : " hours") + " of talking like this" : "1 recording (" + mmss(r.duration) + ")";
+    var conv = $("hoursMode").value === "conv";
+    $("shareField").hidden = !conv;
+    var measured = state.src !== "example" && r.ok && r.duration > 0 ? 100 * r.voicedSec / r.duration : 45;
+    $("share").placeholder = String(Math.round(measured));
+    var sp = parseFloat($("share").value);
+    var sharePct = isFinite(sp) && sp > 0 && sp <= 100 ? sp : measured;
+    var talkHrs = useHours ? (conv ? hrs * sharePct / 100 : hrs) : r.voicedSec / 3600;
+    var shown = useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * talkHrs : 0) : r.kcal;
+    var hWord = hrs + (hrs === 1 ? " hour" : " hours");
+    $("serving").textContent = !useHours ? "1 recording (" + mmss(r.duration) + ")"
+      : conv ? hWord + " of conversation, you talking " + Math.round(sharePct) + "%"
+      : hWord + " of talking like this";
     var restOn = $("restOn").checked;
     $("restFields").hidden = !restOn;
     $("heightLabel").textContent = $("unit").value === "lb" ? "Height (in)" : "Height (cm)";
@@ -585,11 +675,16 @@ function exampleFrames() {
     $("kcalName").textContent = restOn ? "Total calories" : "Extra calories";
     $("kcalSub").textContent = restOn ? "resting plus talking" : "burned by talking";
     $("kcal").textContent = fmt(shown);
-    var halves = Math.round(shown / 7 * 2) / 2;
-    $("equiv").textContent = !r.ok ? "No speech found yet."
-      : halves < 0.5 ? "Less than half an almond."
-      : shown >= 100 ? "About " + Math.round(shown / 7) + " almonds."
-      : "About " + halves + (halves === 1 ? " almond." : " almonds.");
+    var ap = almonds(shown);
+    $("equiv").textContent = !r.ok ? "No speech found yet." : ap.indexOf("less") === 0 ? "Less" + ap.slice(4) + "." : "About " + ap + ".";
+
+    state.last = { talk: talk, rest: restOn ? restK : null, min: talkHrs * 60 };
+    var real = state.src !== "example" && r.ok && r.voicedSec >= 1 && !state.live;
+    var key = [talk.toFixed(4), restOn ? restK.toFixed(4) : "-", (talkHrs * 60).toFixed(3)].join("|");
+    state.lastKey = key;
+    $("saveHist").disabled = !real || key === state.savedKey;
+    $("saveHist").textContent = real && key === state.savedKey ? "Saved" : "Save to history";
+    $("shareBtn").disabled = !real;
     $("sTime").textContent = mmss(r.voicedSec);
     $("sShare").textContent = (r.duration > 0 ? Math.round(100 * r.voicedSec / r.duration) : 0) + "%";
     var d = r.ok ? r.meanDelta : 0;
@@ -633,7 +728,7 @@ function exampleFrames() {
       var s = Math.floor(x / w * n), e = Math.max(s + 1, Math.floor((x + 1) / w * n));
       var mx = -Infinity, v = 0;
       for (i = s; i < e && i < n; i++) { if (f.db[i] > mx) mx = f.db[i]; v += r.voiced[i] || 0; }
-      g.fillStyle = v * 2 >= (e - s) ? (r.ok && mx > r.comfort + 8 ? col("--hot") : col("--accent")) : col("--line");
+      g.fillStyle = v * 2 >= (e - s) ? (r.ok && mx > r.peak + 6 ? col("--hot") : col("--accent")) : col("--line");
       var top = y(mx);
       g.fillRect(x, top, 1, Math.max(1, plotH - top));
     }
@@ -698,15 +793,14 @@ function exampleFrames() {
   } catch (e) { canLive = false; }
   if (canLive) {
     $("liveBtn").hidden = false;
+    $("calBtn").hidden = false;
     $("howto").textContent = "Record live or choose a recording. Keep the phone close to you so your voice is the loudest one.";
   }
 
   function stopLive() {
     var L = state.live;
     if (!L) return;
-    clearInterval(L.poll); clearInterval(L.tick);
-    try { L.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-    try { L.ctx.close(); } catch (e) {}
+    closeMic(L);
     state.live = null;
     $("liveBtn").textContent = "Record live";
     liveAnalyze(L);
@@ -718,10 +812,8 @@ function exampleFrames() {
     state.src = "live";
     run();
   }
-  $("liveBtn").addEventListener("click", function () {
-    if (state.live) { state.live.tEnd = (performance.now() - state.live.t0) / 1000; stopLive(); return; }
-    setMsg("");
-    navigator.mediaDevices.getUserMedia({ audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false } })
+  function openMic() {
+    return navigator.mediaDevices.getUserMedia({ audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false } })
       .then(function (stream) {
         var AC = window.AudioContext || window.webkitAudioContext;
         var ctx = new AC(), an = ctx.createAnalyser();
@@ -735,21 +827,185 @@ function exampleFrames() {
           for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
           L.db.push(Math.max(-100, 10 * Math.log10(sum / buf.length + 1e-12)));
         }, 20);
-        L.tick = setInterval(function () { liveAnalyze(L); }, 1000);
-        state.live = L;
-        state.src = "live";
-        $("liveBtn").textContent = "Stop recording";
-      })
-      .catch(function () {
-        setMsg("The microphone is blocked here. Choose a recording instead.");
+        return L;
       });
+  }
+  function closeMic(L) {
+    clearInterval(L.poll); clearInterval(L.tick); clearInterval(L.count);
+    try { L.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { L.ctx.close(); } catch (e) {}
+  }
+  $("liveBtn").addEventListener("click", function () {
+    if (state.live) { state.live.tEnd = (performance.now() - state.live.t0) / 1000; stopLive(); return; }
+    if (state.cal) return;
+    setMsg("");
+    $("actMsg").textContent = "";
+    openMic().then(function (L) {
+      L.tick = setInterval(function () { liveAnalyze(L); }, 1000);
+      state.live = L;
+      state.src = "live";
+      $("liveBtn").textContent = "Stop recording";
+      render();
+    }).catch(function () {
+      setMsg("The microphone is blocked here. Choose a recording instead.");
+    });
+  });
+
+  // ----- guided normal-voice recording -----
+  function endCal(L, cancelled) {
+    closeMic(L);
+    state.cal = null;
+    $("calPanel").hidden = true;
+    $("calBtn").hidden = false;
+    if (cancelled) { $("calMsg").textContent = "Cancelled. Nothing was saved."; return; }
+    var secs = L.tEnd || (performance.now() - L.t0) / 1000;
+    var frames = { db: Float32Array.from(L.db), dt: secs / Math.max(1, L.db.length) };
+    var r = analyze(frames.db, frames.dt, null, kg());
+    if (!r.ok || r.voicedSec < 10) { $("calMsg").textContent = "Not enough speech was heard. Hold the phone closer and try again."; return; }
+    state.calib = { v: 2, level: r.comfort, peak: r.peak, rate: r.meanRate, src: "live" };
+    state.frames = frames;
+    state.src = "live";
+    save(); run();
+    $("calMsg").textContent = "Saved. Live recordings are now compared with your normal voice.";
+  }
+  $("calBtn").addEventListener("click", function () {
+    if (state.live || state.cal) return;
+    $("calMsg").textContent = "";
+    openMic().then(function (L) {
+      state.cal = L;
+      var left = 30;
+      $("calCount").textContent = left;
+      $("calPanel").hidden = false;
+      $("calBtn").hidden = true;
+      L.count = setInterval(function () {
+        left -= 1;
+        $("calCount").textContent = left;
+        if (left <= 0) { L.tEnd = (performance.now() - L.t0) / 1000; endCal(L, false); }
+      }, 1000);
+    }).catch(function () {
+      $("calMsg").textContent = "The microphone is blocked here. Record the passage with your phone's recorder, measure it, then save it.";
+    });
+  });
+  $("calCancel").addEventListener("click", function () { if (state.cal) endCal(state.cal, true); });
+
+  // ----- history -----
+  var HKEY = "talkcal.history";
+  function hist() {
+    try { var h = JSON.parse(localStorage.getItem(HKEY) || "[]"); return Array.isArray(h) ? h : []; } catch (e) { return []; }
+  }
+  function setHist(h) { try { localStorage.setItem(HKEY, JSON.stringify(h.slice(-500))); } catch (e) {} }
+  function dayKey(t) { var d = new Date(t); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
+  function renderHist() {
+    var h = hist(), todayKey = dayKey(Date.now()), days = [];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
+      days.push({ key: dayKey(d.getTime()), t: d.getTime(), kcal: 0 });
+    }
+    var tToday = 0, tWeek = 0;
+    h.forEach(function (e) {
+      var k = dayKey(e.t);
+      days.forEach(function (d) { if (d.key === k) { d.kcal += e.talk; tWeek += e.talk; } });
+      if (k === todayKey) tToday += e.talk;
+    });
+    $("hToday").textContent = fmt(tToday) + " kcal";
+    $("hWeek").textContent = fmt(tWeek) + " kcal";
+    $("histEmpty").hidden = h.length > 0;
+    $("histChart").hidden = !h.length;
+    $("clearHist").hidden = !h.length;
+    var list = $("histList");
+    list.textContent = "";
+    h.slice(-8).reverse().forEach(function (e) {
+      var li = document.createElement("li");
+      var a = document.createElement("span");
+      a.textContent = new Date(e.t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + ", " + (e.min < 1 ? "under 1" : Math.round(e.min)) + " min spoken";
+      var b = document.createElement("b");
+      b.textContent = fmt(e.talk) + " kcal" + (e.rest != null ? " + " + fmt(e.rest) + " resting" : "");
+      li.appendChild(a); li.appendChild(b); list.appendChild(li);
+    });
+    state.histDays = days;
+    drawHist();
+  }
+  function drawHist() {
+    var days = state.histDays, c = $("histChart");
+    if (!days) return;
+    var css = getComputedStyle(document.body);
+    var col = function (n) { return css.getPropertyValue(n).trim(); };
+    var dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (!w) return;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    var g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    g.clearRect(0, 0, w, h);
+    var max = 0;
+    days.forEach(function (d) { if (d.kcal > max) max = d.kcal; });
+    var top = 20, bottom = 20, plotH = h - top - bottom, slot = w / days.length, bw = Math.min(36, slot * 0.6);
+    g.font = "12px " + col("--font-body");
+    g.textAlign = "center";
+    g.strokeStyle = col("--line");
+    g.beginPath(); g.moveTo(0, h - bottom + 0.5); g.lineTo(w, h - bottom + 0.5); g.stroke();
+    days.forEach(function (d, i) {
+      var x = slot * i + slot / 2, bh = max > 0 ? d.kcal / max * plotH : 0;
+      if (bh > 0) {
+        g.fillStyle = i === days.length - 1 ? col("--accent") : col("--ink");
+        g.fillRect(x - bw / 2, h - bottom - bh, bw, bh);
+        g.fillStyle = col("--ink");
+        g.fillText(fmt(d.kcal), x, h - bottom - bh - 6);
+      }
+      g.fillStyle = col("--muted");
+      g.fillText(i === days.length - 1 ? "Today" : new Date(d.t).toLocaleDateString([], { weekday: "short" }), x, h - 4);
+    });
+  }
+  $("saveHist").addEventListener("click", function () {
+    var L = state.last;
+    if (!L) return;
+    var h = hist();
+    h.push({ t: Date.now(), talk: L.talk, rest: L.rest, min: L.min, src: state.src });
+    setHist(h);
+    state.savedKey = state.lastKey;
+    renderHist(); render();
+    $("actMsg").textContent = "Saved to history.";
+  });
+  var clearArmed = null;
+  $("clearHist").addEventListener("click", function () {
+    if (!clearArmed) {
+      $("clearHist").textContent = "Tap again to clear everything";
+      clearArmed = setTimeout(function () { clearArmed = null; $("clearHist").textContent = "Clear history"; }, 4000);
+      return;
+    }
+    clearTimeout(clearArmed); clearArmed = null;
+    try { localStorage.removeItem(HKEY); } catch (e) {}
+    $("clearHist").textContent = "Clear history";
+    state.savedKey = null;
+    renderHist(); render();
+  });
+
+  // ----- share -----
+  $("shareBtn").addEventListener("click", function () {
+    var L = state.last;
+    if (!L) return;
+    var url = "https://cummadis.github.io/talk-calorie-counter/";
+    var ap = almonds(L.talk);
+    var text = "I burned " + fmt(L.talk) + " extra calories talking, " + (ap.indexOf("less") === 0 ? ap : "about " + ap) +
+      (L.rest != null ? " (" + fmt(L.talk + L.rest) + " kcal including resting)" : "") + ". Measured with Talk Calorie Counter.";
+    if (navigator.share) {
+      navigator.share({ title: "Talk Calorie Counter", text: text, url: url }).catch(function () {});
+      return;
+    }
+    var full = text + " " + url;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(full).then(function () {
+        $("actMsg").textContent = "Copied. Paste it anywhere.";
+      }, function () { $("actMsg").textContent = full; });
+    } else {
+      $("actMsg").textContent = full;
+    }
   });
 
   // ----- normal voice -----
   $("saveCal").addEventListener("click", function () {
     var r = state.result;
     if (!r || !r.ok) return;
-    state.calib = { level: r.comfort, rate: r.meanRate, src: state.src };
+    state.calib = { v: 2, level: r.comfort, peak: r.peak, rate: r.meanRate, src: state.src };
     save(); run();
   });
   $("clearCal").addEventListener("click", function () { state.calib = null; save(); run(); });
@@ -757,10 +1013,12 @@ function exampleFrames() {
   $("weight").addEventListener("input", function () { save(); run(); });
   $("unit").addEventListener("change", function () { save(); run(); });
   $("hours").addEventListener("input", render);
+  $("hoursMode").addEventListener("change", function () { save(); render(); });
+  $("share").addEventListener("input", function () { save(); render(); });
   ["restOn", "sex", "age", "height"].forEach(function (id) {
     $(id).addEventListener(id === "restOn" || id === "sex" ? "change" : "input", function () { save(); render(); });
   });
-  window.addEventListener("resize", draw);
+  window.addEventListener("resize", function () { draw(); drawHist(); });
   try {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
 
@@ -774,6 +1032,7 @@ function exampleFrames() {
     $("modeText").textContent = dark ? "Dark" : "Light";
     if (keep) { try { localStorage.setItem("talkcal.mode", dark ? "dark" : "light"); } catch (e) {} }
     draw();
+    drawHist();
   }
   var startDark = false;
   try { startDark = localStorage.getItem("talkcal.mode") === "dark"; } catch (e) {}
@@ -782,6 +1041,13 @@ function exampleFrames() {
 
   load();
   run();
+  renderHist();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawHist);
+
+  // works offline and installs to the home screen when served over https
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
 })();
 </script>
 </body>
