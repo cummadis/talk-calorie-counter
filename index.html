@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk Calorie Counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the result is a food-packet facts label for a conversation. The label is the one loud
+   object; everything under it is quiet, left-aligned, single column. One family (Archivo), contrast by width and weight. */
+:root, body {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --ink: #000000;
+  --muted: #5B6470;
+  --line: #CDD2D9;
+  --accent: #2F5BEA;
+  --accent-ink: #FFFFFF;
+  --hot: #E0341B;
+  --track: #F1F3F6;
+  --font-body: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+body[data-mode="dark"] {
+  --bg: #0D1522;
+  --surface: #142033;
+  --ink: #EAF0F8;
+  --muted: #93A3BA;
+  --line: #2B3B54;
+  --accent: #7FA2FF;
+  --accent-ink: #0D1522;
+  --hot: #FF7A5C;
+  --track: #1C2A42;
+  color-scheme: dark;
+}
+body { transition: background-color .3s ease, color .3s ease; }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+
+/* ---------- light/dark switch ---------- */
+.topbar { display: flex; justify-content: flex-end; margin-bottom: -16px; }
+.mode {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted);
+}
+.mode:focus-visible .track { outline: 3px solid var(--accent); outline-offset: 3px; }
+.track {
+  position: relative;
+  width: 68px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--track);
+  overflow: hidden;
+  flex: none;
+}
+.track .bg { position: absolute; top: 50%; width: 16px; height: 16px; margin-top: -8px; color: var(--muted); }
+.track .bg.sun { left: 9px; }
+.track .bg.moon { right: 9px; }
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  transition: transform .45s cubic-bezier(.5, -0.4, .3, 1.4);
+}
+.knob svg { position: absolute; width: 16px; height: 16px; transition: opacity .3s ease, transform .45s ease; }
+.knob .k-moon { opacity: 0; transform: rotate(-90deg) scale(.5); }
+body[data-mode="dark"] .knob { transform: translateX(32px); }
+body[data-mode="dark"] .knob .k-sun { opacity: 0; transform: rotate(90deg) scale(.5); }
+body[data-mode="dark"] .knob .k-moon { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .knob, .knob svg { transition: none; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+}
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+p { margin: 0; }
+[hidden] { display: none !important; }
+
+/* ---------- the label ---------- */
+.facts {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+}
+.facts h1 {
+  margin: 0;
+  font-weight: 900;
+  font-stretch: 112%;
+  font-size: clamp(40px, 13.5vw, 58px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ink);
+}
+.serving {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  font-weight: 700;
+}
+.serving span:first-child { font-weight: 400; }
+.bar-thick { border-top: 12px solid var(--ink); }
+.bar-mid { border-top: 6px solid var(--ink); }
+.kcal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+.kcal-row .name { font-weight: 900; font-size: 26px; line-height: 1.05; padding-bottom: 8px; }
+.kcal-row .name small { display: block; font-weight: 400; font-size: 14px; line-height: 1.3; padding-top: 2px; }
+.kcal-row .num {
+  font-weight: 900;
+  font-stretch: 100%;
+  font-size: 68px;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.rows { display: flex; flex-direction: column; }
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.rows > div > span:first-child { font-weight: 800; }
+.rows > div.sub { padding-left: 20px; }
+.rows > div.sub > span:first-child { font-weight: 400; }
+.rows > div > span:last-child { font-weight: 700; text-align: right; white-space: nowrap; }
+.trace { padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+canvas { width: 100%; height: 96px; display: block; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
+.k-you { background: var(--accent); }
+.k-loud { background: var(--hot); }
+.k-other { background: var(--line); }
+.legend i.k-norm { width: 16px; height: 0; border-top: 1.5px dashed var(--ink); vertical-align: middle; margin-bottom: 2px; }
+.foot { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--ink); font-size: 13.5px; line-height: 1.4; }
+.pill {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.pill.live { border-color: var(--hot); color: var(--hot); }
+.pill.live::before {
+  content: "";
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--hot);
+  margin-right: 6px;
+  animation: blink 1.2s steps(2, start) infinite;
+}
+@keyframes blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .pill.live::before { animation: none; } }
+
+/* ---------- controls ---------- */
+section.block { display: flex; flex-direction: column; gap: 12px; }
+h2 {
+  margin: 0;
+  font-weight: 800;
+  font-stretch: 88%;
+  font-size: 22px;
+  line-height: 1.15;
+}
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 14px; font-weight: 600; }
+input[type="number"], select {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  padding: 0 12px;
+  height: 46px;
+}
+input[type="number"] { width: 104px; }
+input::placeholder { color: var(--muted); }
+button, .filebtn {
+  font: inherit;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 0 18px;
+  min-height: 46px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button:disabled { color: var(--muted); border-color: var(--line); cursor: not-allowed; }
+button:focus-visible, .filebtn:focus-within, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.note { font-size: 14.5px; color: var(--muted); max-width: 62ch; }
+.msg { font-size: 14.5px; color: var(--hot); font-weight: 700; }
+.msg:empty { display: none; }
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  padding: 10px 12px;
+  display: block;
+  line-height: 1.5;
+}
+ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; color: var(--muted); }
+ul b { color: var(--ink); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <button type="button" class="mode" id="modeBtn" role="switch" aria-checked="false">
+      <span id="modeText">Light</span>
+      <span class="track">
+        <svg class="bg sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="bg moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>
+        <span class="knob"><svg class="k-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="k-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg></span>
+      </span>
+    </button>
+  </div>
+  <section class="facts" aria-live="polite">
+    <h1>Talk Calorie Counter</h1>
+    <div class="serving">
+      <span>Serving size <b id="serving">1 recording</b></span>
+      <span class="pill" id="sourcePill">Example</span>
+    </div>
+    <div class="bar-thick"></div>
+    <div class="kcal-row">
+      <div class="name">Extra calories<small>burned by talking</small></div>
+      <div class="num" id="kcal">0.0</div>
+    </div>
+    <div class="bar-mid"></div>
+    <div class="rows">
+      <div><span>Time you spoke</span><span id="sTime">0:00</span></div>
+      <div class="sub"><span>Share of the recording</span><span id="sShare">0%</span></div>
+      <div><span id="sLoudSub">Loudness vs your normal</span><span id="sLoud">0 dB</span></div>
+      <div class="sub"><span>Loudness factor</span><span id="sL">1.00</span></div>
+      <div><span>Syllables</span><span id="sRate">0.0 per second</span></div>
+      <div class="sub"><span>Pace factor</span><span id="sR">1.00</span></div>
+    </div>
+    <div class="trace">
+      <canvas id="chart" role="img" aria-label="Loudness over time, with the parts counted as your speech highlighted"></canvas>
+      <div class="legend">
+        <span><i class="k-you"></i>You talking</span>
+        <span><i class="k-loud"></i>You, louder than normal</span>
+        <span><i class="k-other"></i>Not counted</span>
+        <span><i class="k-norm"></i>Your normal level</span>
+      </div>
+    </div>
+    <p class="foot"><b id="equiv"></b> Extra calories are on top of what you would burn sitting quietly. A fun estimate, built on thin science.</p>
+  </section>
+
+  <section class="block">
+    <h2>Measure your talking</h2>
+    <div class="row">
+      <div class="field">
+        <label for="weight">Your weight</label>
+        <input type="number" id="weight" inputmode="decimal" min="20" max="400" step="0.5" value="70">
+      </div>
+      <div class="field">
+        <label for="unit">Unit</label>
+        <select id="unit"><option value="kg">kg</option><option value="lb">lb</option></select>
+      </div>
+      <div class="field">
+        <label for="hours">Hours spoken</label>
+        <input type="number" id="hours" inputmode="decimal" min="0" max="24" step="0.25" placeholder="optional">
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="liveBtn" class="primary" hidden>Record live</button>
+      <label class="filebtn" id="fileLabel">Choose a recording
+        <input type="file" id="file" accept="audio/*">
+      </label>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+    <p class="note" id="howto">Live recording is not available in this view. Record with your phone's voice recorder and choose the file here, or open the downloaded copy of this page in a browser to record live.</p>
+    <p class="note">Leave hours empty to count only what was recorded. Enter hours to apply the recording's loudness and pace factors to that much talking.</p>
+  </section>
+
+  <section class="block">
+    <h2>Your normal voice</h2>
+    <p class="note" id="calStatus"></p>
+    <div class="row">
+      <button type="button" id="saveCal" disabled>Save this clip as my normal voice</button>
+      <button type="button" id="clearCal" hidden>Forget my normal voice</button>
+    </div>
+    <p class="note">Read aloud for 30 seconds at a comfortable volume, measure that clip, then save it. Later clips are compared against it.</p>
+  </section>
+
+  <section class="block">
+    <h2>Ingredients</h2>
+    <code>extra kcal = weight (kg) × 0.25 × L × R × hours spoken</code>
+    <ul>
+      <li><b>0.25</b> is the extra effort of talking over sitting quietly, in METs. Published tables put it between about 0.1 and 0.3.</li>
+      <li><b>L, loudness factor.</b> 1.0 at your normal level. Adds 10% per dB louder and 5% per dB quieter, up to 2.5.</li>
+      <li><b>R, pace factor.</b> Your syllable rate divided by your normal rate, kept between 0.7 and 1.5.</li>
+      <li><b>Hours spoken.</b> If you enter hours, that figure is used with the average L and R from the recording. If you leave it empty, only the moments the mic hears a voice near your normal level are counted.</li>
+      <li>The L and R slopes are assumptions. Studies show louder and faster speech costs more, but not by how much per dB or per syllable.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+/*CORE*/
+function pct(values, p) {
+  if (!values.length) return NaN;
+  var a = Float32Array.from(values).sort();
+  return a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))];
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// db: loudness per frame in dB, dt: seconds per frame, calib: {level, rate} or null, kg: body weight
+function analyze(db, dt, calib, kg) {
+  var n = db.length;
+  var out = { ok: false, n: n, dt: dt, duration: n * dt, kcal: 0, voicedSec: 0, comfort: NaN,
+              meanRate: 0, meanDelta: 0, meanL: 1, meanR: 1, voiced: new Uint8Array(n), floor: NaN };
+  if (n < 10) return out;
+  var floor = pct(db, 0.10);
+  out.floor = floor;
+  var loud = [];
+  for (var i = 0; i < n; i++) if (db[i] > floor + 12) loud.push(db[i]);
+  if (loud.length < 10) return out;
+
+  var comfort;
+  if (calib) {
+    comfort = calib.level;
+  } else {
+    var p75 = pct(loud, 0.75);
+    var top = loud.filter(function (v) { return v > p75 - 12; });
+    comfort = pct(top, 0.5);
+  }
+  out.comfort = comfort;
+  var thr = Math.max(comfort - 12, floor + 6);
+
+  var voiced = out.voiced;
+  for (i = 0; i < n; i++) voiced[i] = db[i] > thr ? 1 : 0;
+  // bridge short dips (up to 100 ms) between voiced frames
+  var maxGap = Math.max(1, Math.round(0.1 / dt));
+  var last = -1;
+  for (i = 0; i < n; i++) {
+    if (voiced[i]) {
+      if (last >= 0 && i - last > 1 && i - last - 1 <= maxGap) for (var g = last + 1; g < i; g++) voiced[g] = 1;
+      last = i;
+    }
+  }
+
+  // syllable peaks on a lightly smoothed envelope
+  var sm = new Float32Array(n);
+  for (i = 0; i < n; i++) {
+    var a = db[Math.max(0, i - 1)], b = db[i], c = db[Math.min(n - 1, i + 1)];
+    sm[i] = (a + b + c) / 3;
+  }
+  var near = Math.max(2, Math.round(0.06 / dt));
+  var wide = Math.max(4, Math.round(0.12 / dt));
+  var peak = new Uint8Array(n);
+  for (i = wide; i < n - wide; i++) {
+    if (!voiced[i]) continue;
+    var isPeak = true;
+    for (var k = 1; k <= near; k++) {
+      if (sm[i - k] >= sm[i] || sm[i + k] > sm[i]) { isPeak = false; break; }
+    }
+    if (!isPeak) continue;
+    var lo = sm[i];
+    for (k = i - wide; k <= i + wide; k++) if (sm[k] < lo) lo = sm[k];
+    if (sm[i] - lo >= 3) peak[i] = 1;
+  }
+
+  var vCount = 0, pCount = 0;
+  for (i = 0; i < n; i++) { vCount += voiced[i]; pCount += peak[i]; }
+  var voicedSec = vCount * dt;
+  if (voicedSec <= 0) return out;
+  var meanRate = pCount / voicedSec;
+  var refRate = calib && calib.rate > 0 ? calib.rate : meanRate;
+
+  var win = Math.max(1, Math.round(2 / dt));
+  var metSec = 0, sumL = 0, sumR = 0, sumD = 0;
+  for (var s = 0; s < n; s += win) {
+    var e = Math.min(n, s + win), vs = 0, pk = 0;
+    for (i = s; i < e; i++) { vs += voiced[i]; pk += peak[i]; }
+    var vsec = vs * dt;
+    var r = (vsec >= 0.4 && refRate > 0) ? clamp((pk / vsec) / refRate, 0.7, 1.5) : 1;
+    if (!vs) continue;
+    // loudness is judged on the 2-second average, so normal syllable ups and downs do not count as loud
+    var dsum = 0;
+    for (i = s; i < e; i++) if (voiced[i]) dsum += db[i] - comfort;
+    var d = dsum / vs;
+    var L = Math.min(2.5, 1 + (d > 0 ? 0.10 * d : -0.05 * d));
+    metSec += 0.25 * L * r * vsec;
+    sumL += L * vs; sumR += r * vs; sumD += dsum;
+  }
+  out.ok = true;
+  out.kcal = kg * metSec / 3600;
+  out.voicedSec = voicedSec;
+  out.meanRate = meanRate;
+  out.meanDelta = sumD / vCount;
+  out.meanL = sumL / vCount;
+  out.meanR = sumR / vCount;
+  return out;
+}
+
+// A made-up three-minute chat, so the page shows a working result before any clip is chosen.
+function exampleFrames() {
+  var dt = 0.02, seed = 7;
+  function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+  var plan = [
+    ["you", 20, -28, 4.5], ["other", 15, -46, 4.5], ["you", 25, -20, 4.5], ["quiet", 5, 0, 0],
+    ["other", 20, -46, 4.5], ["you", 30, -28, 5.5], ["other", 15, -46, 4.5], ["you", 20, -33, 4.2],
+    ["quiet", 10, 0, 0], ["you", 20, -28, 4.5]
+  ];
+  var db = [];
+  plan.forEach(function (seg) {
+    var frames = Math.round(seg[1] / dt);
+    for (var i = 0; i < frames; i++) {
+      var t = i * dt;
+      var pause = seg[0] !== "quiet" && (t % 3.2) > 2.8;
+      if (seg[0] === "quiet" || pause) db.push(-62 + (rnd() - 0.5) * 3);
+      else db.push(seg[2] + 5 * Math.sin(2 * Math.PI * seg[3] * t) + (rnd() - 0.5) * 2);
+    }
+  });
+  return { db: Float32Array.from(db), dt: dt };
+}
+/*ENDCORE*/
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = "talkcal.v1";
+  var state = { frames: exampleFrames(), src: "example", calib: null, result: null, live: null };
+
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (s) {
+        if (s.weight) $("weight").value = s.weight;
+        if (s.unit) $("unit").value = s.unit;
+        if (s.calib && isFinite(s.calib.level)) state.calib = s.calib;
+      }
+    } catch (e) {}
+  }
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ weight: $("weight").value, unit: $("unit").value, calib: state.calib }));
+    } catch (e) {}
+  }
+  function kg() {
+    var w = parseFloat($("weight").value);
+    if (!isFinite(w) || w <= 0) w = 70;
+    return $("unit").value === "lb" ? w * 0.45359237 : w;
+  }
+  function mmss(sec) {
+    sec = Math.round(sec);
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function activeCalib() {
+    return state.calib && state.calib.src === state.src ? state.calib : null;
+  }
+
+  function run() {
+    var f = state.frames;
+    var r = analyze(f.db, f.dt, activeCalib(), kg());
+    state.result = r;
+    render();
+  }
+
+  function render() {
+    var r = state.result, cal = activeCalib();
+    var pill = $("sourcePill");
+    pill.textContent = state.src === "example" ? "Example" : state.live ? "Recording" : state.src === "live" ? "Live recording" : "Your recording";
+    pill.className = "pill" + (state.live ? " live" : "");
+
+    var hrs = parseFloat($("hours").value);
+    var useHours = isFinite(hrs) && hrs > 0;
+    var shown = useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * hrs : 0) : r.kcal;
+    $("serving").textContent = useHours ? hrs + (hrs === 1 ? " hour" : " hours") + " of talking like this" : "1 recording (" + mmss(r.duration) + ")";
+    $("kcal").textContent = shown < 100 ? shown.toFixed(1) : Math.round(shown);
+    var halves = Math.round(shown / 7 * 2) / 2;
+    $("equiv").textContent = !r.ok ? "No speech found yet."
+      : halves < 0.5 ? "Less than half an almond."
+      : "About " + halves + (halves === 1 ? " almond." : " almonds.");
+    $("sTime").textContent = mmss(r.voicedSec);
+    $("sShare").textContent = (r.duration > 0 ? Math.round(100 * r.voicedSec / r.duration) : 0) + "%";
+    var d = r.ok ? r.meanDelta : 0;
+    $("sLoud").textContent = (d >= 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " dB";
+    $("sLoudSub").textContent = cal ? "Loudness vs your normal" : "Loudness vs usual level";
+    $("sL").textContent = r.meanL.toFixed(2);
+    $("sRate").textContent = r.meanRate.toFixed(1) + " per second";
+    $("sR").textContent = r.meanR.toFixed(2);
+
+    var status;
+    if (cal) status = "Saved. Clips are compared with your normal voice.";
+    else if (state.calib) status = "Your saved normal voice came from a " + (state.calib.src === "live" ? "live recording" : "recorded file") + ", so it is not used here. Levels differ between live and recorded audio.";
+    else status = "Not set. Each clip is compared with its own usual level, so the loudness factor averages out near 1.0.";
+    $("calStatus").textContent = status;
+    $("saveCal").disabled = !(state.src !== "example" && !state.live && r.ok && r.voicedSec >= 10);
+    $("clearCal").hidden = !state.calib;
+    draw();
+  }
+
+  function draw() {
+    var c = $("chart"), r = state.result, f = state.frames;
+    if (!r) return;
+    var css = getComputedStyle(document.body);
+    var col = function (n) { return css.getPropertyValue(n).trim(); };
+    var dpr = window.devicePixelRatio || 1;
+    var w = c.clientWidth, h = c.clientHeight;
+    if (!w) return;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    var g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    g.clearRect(0, 0, w, h);
+    var n = f.db.length, padB = 18, plotH = h - padB;
+    if (n < 2) return;
+    var lo = Infinity, hi = -Infinity;
+    for (var i = 0; i < n; i++) { if (f.db[i] < lo) lo = f.db[i]; if (f.db[i] > hi) hi = f.db[i]; }
+    if (isFinite(r.floor)) lo = Math.max(lo, r.floor - 6);
+    hi += 3;
+    if (hi - lo < 10) hi = lo + 10;
+    var y = function (v) { return plotH - clamp((v - lo) / (hi - lo), 0, 1) * (plotH - 4); };
+    for (var x = 0; x < w; x++) {
+      var s = Math.floor(x / w * n), e = Math.max(s + 1, Math.floor((x + 1) / w * n));
+      var mx = -Infinity, v = 0;
+      for (i = s; i < e && i < n; i++) { if (f.db[i] > mx) mx = f.db[i]; v += r.voiced[i] || 0; }
+      g.fillStyle = v * 2 >= (e - s) ? (r.ok && mx > r.comfort + 8 ? col("--hot") : col("--accent")) : col("--line");
+      var top = y(mx);
+      g.fillRect(x, top, 1, Math.max(1, plotH - top));
+    }
+    g.font = "12px " + col("--font-body");
+    g.fillStyle = col("--muted");
+    if (r.ok) {
+      var cy = y(r.comfort);
+      g.strokeStyle = col("--ink");
+      g.setLineDash([4, 4]);
+      g.beginPath(); g.moveTo(0, cy); g.lineTo(w, cy); g.stroke();
+      g.setLineDash([]);
+    }
+    g.textAlign = "left"; g.fillText("0:00", 0, h - 3);
+    g.textAlign = "right"; g.fillText(mmss(n * f.dt), w, h - 3);
+  }
+
+  function setMsg(t) { $("msg").textContent = t || ""; }
+
+  // ----- recorded clip -----
+  $("file").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    stopLive();
+    setMsg("Reading " + file.name + "…");
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { setMsg("This browser cannot decode audio. Try a current Chrome or Safari."); return; }
+    var ctx = new AC();
+    file.arrayBuffer().then(function (buf) {
+      return new Promise(function (res, rej) { ctx.decodeAudioData(buf, res, rej); });
+    }).then(function (audio) {
+      var sr = audio.sampleRate, len = audio.length, ch = audio.numberOfChannels;
+      var step = Math.round(sr * 0.02), frames = Math.floor(len / step);
+      var chans = [];
+      for (var c = 0; c < ch; c++) chans.push(audio.getChannelData(c));
+      var db = new Float32Array(frames);
+      for (var i = 0; i < frames; i++) {
+        var sum = 0, o = i * step;
+        for (var j = 0; j < step; j++) {
+          var v = 0;
+          for (c = 0; c < ch; c++) v += chans[c][o + j];
+          v /= ch; sum += v * v;
+        }
+        db[i] = Math.max(-100, 10 * Math.log10(sum / step + 1e-12));
+      }
+      state.frames = { db: db, dt: step / sr };
+      state.src = "file";
+      setMsg("");
+      run();
+      if (!state.result.ok) setMsg("No clear speech found. Try a clip recorded closer to your mouth.");
+    }).catch(function () {
+      setMsg("That file could not be read as audio. Try an m4a, mp3 or wav recording.");
+    }).then(function () { try { ctx.close(); } catch (e) {} ev.target.value = ""; });
+  });
+
+  // ----- live listening (only where the browser lets this page use the microphone) -----
+  var canLive = false;
+  try {
+    var md = navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    var top = window.self === window.top;
+    var pol = document.featurePolicy && document.featurePolicy.allowsFeature && document.featurePolicy.allowsFeature("microphone");
+    canLive = !!md && (top || !!pol);
+  } catch (e) { canLive = false; }
+  if (canLive) {
+    $("liveBtn").hidden = false;
+    $("howto").textContent = "Record live or choose a recording. Keep the phone close to you so your voice is the loudest one.";
+  }
+
+  function stopLive() {
+    var L = state.live;
+    if (!L) return;
+    clearInterval(L.poll); clearInterval(L.tick);
+    try { L.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { L.ctx.close(); } catch (e) {}
+    state.live = null;
+    $("liveBtn").textContent = "Record live";
+    liveAnalyze(L);
+  }
+  function liveAnalyze(L) {
+    if (L.db.length < 10) return;
+    var elapsed = (performance.now() - L.t0) / 1000;
+    state.frames = { db: Float32Array.from(L.db), dt: (L.tEnd || elapsed) / L.db.length };
+    state.src = "live";
+    run();
+  }
+  $("liveBtn").addEventListener("click", function () {
+    if (state.live) { state.live.tEnd = (performance.now() - state.live.t0) / 1000; stopLive(); return; }
+    setMsg("");
+    navigator.mediaDevices.getUserMedia({ audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false } })
+      .then(function (stream) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        var ctx = new AC(), an = ctx.createAnalyser();
+        an.fftSize = 1024;
+        ctx.createMediaStreamSource(stream).connect(an);
+        var buf = new Float32Array(an.fftSize);
+        var L = { stream: stream, ctx: ctx, db: [], t0: performance.now() };
+        L.poll = setInterval(function () {
+          an.getFloatTimeDomainData(buf);
+          var sum = 0;
+          for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          L.db.push(Math.max(-100, 10 * Math.log10(sum / buf.length + 1e-12)));
+        }, 20);
+        L.tick = setInterval(function () { liveAnalyze(L); }, 1000);
+        state.live = L;
+        state.src = "live";
+        $("liveBtn").textContent = "Stop recording";
+      })
+      .catch(function () {
+        setMsg("The microphone is blocked here. Choose a recording instead.");
+      });
+  });
+
+  // ----- normal voice -----
+  $("saveCal").addEventListener("click", function () {
+    var r = state.result;
+    if (!r || !r.ok) return;
+    state.calib = { level: r.comfort, rate: r.meanRate, src: state.src };
+    save(); run();
+  });
+  $("clearCal").addEventListener("click", function () { state.calib = null; save(); run(); });
+
+  $("weight").addEventListener("input", function () { save(); run(); });
+  $("unit").addEventListener("change", function () { save(); run(); });
+  $("hours").addEventListener("input", render);
+  window.addEventListener("resize", draw);
+  try {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+
+  } catch (e) {}
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+
+  function setMode(dark, keep) {
+    if (dark) document.body.setAttribute("data-mode", "dark"); else document.body.removeAttribute("data-mode");
+    $("modeBtn").setAttribute("aria-checked", dark ? "true" : "false");
+    $("modeBtn").setAttribute("aria-label", dark ? "Dark mode on" : "Dark mode off");
+    $("modeText").textContent = dark ? "Dark" : "Light";
+    if (keep) { try { localStorage.setItem("talkcal.mode", dark ? "dark" : "light"); } catch (e) {} }
+    draw();
+  }
+  var startDark = false;
+  try { startDark = localStorage.getItem("talkcal.mode") === "dark"; } catch (e) {}
+  setMode(startDark, false);
+  $("modeBtn").addEventListener("click", function () { setMode(!document.body.hasAttribute("data-mode"), true); });
+
+  load();
+  run();
+})();
+</script>
+</body>
+</html>
