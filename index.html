@@ -285,6 +285,7 @@ a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .switch input:checked + .track .knob { transform: translateX(32px); background: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .switch .track, .switch .knob { transition: none; } }
 .subfields { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1.5px dashed var(--line); border-radius: 6px; }
+.subfields .note b { color: var(--ink); font-weight: 600; }
 .rows > div.split > span:first-child { font-weight: 400; }
 .actions { display: flex; flex-direction: column; gap: 8px; margin-top: -16px; }
 .status { font-size: 14.5px; font-weight: 600; }
@@ -365,23 +366,8 @@ ul.histlist { list-style: none; padding: 0; gap: 0; color: var(--ink); }
         <select id="unit"><option value="kg">kg</option><option value="lb">lb</option></select>
       </div>
     </div>
-    <div class="row">
-      <div class="field">
-        <label for="hours">Hours</label>
-        <input type="number" id="hours" inputmode="decimal" min="0" max="24" step="0.25" placeholder="optional">
-      </div>
-      <div class="field">
-        <label for="hoursMode">Hours of</label>
-        <select id="hoursMode"><option value="talk">my talking</option><option value="conv">conversation</option></select>
-      </div>
-      <div class="field" id="shareField" hidden>
-        <label for="share">Your share (%)</label>
-        <input type="number" id="share" inputmode="numeric" min="5" max="100" step="5" placeholder="45">
-      </div>
-    </div>
-    <label class="switch" for="restOn"><input type="checkbox" id="restOn" role="switch"><span class="track" aria-hidden="true"><span class="knob"></span></span><span>Include resting calories</span></label>
-    <div class="subfields" id="restFields" hidden>
-      <p class="note">Fill in all three for a personal resting rate. Otherwise the page uses 1 kcal per kg per hour.</p>
+    <div class="subfields" id="restFields">
+      <p class="note"><b>Optional, for a more personal estimate.</b> With all three filled in, both talking and resting calories use your own resting rate. Otherwise the page assumes 1 kcal per kg per hour.</p>
       <div class="row">
         <div class="field">
           <label for="sex">Sex</label>
@@ -397,6 +383,21 @@ ul.histlist { list-style: none; padding: 0; gap: 0; color: var(--ink); }
         </div>
       </div>
     </div>
+    <div class="row">
+      <div class="field">
+        <label for="hours">Hours</label>
+        <input type="number" id="hours" inputmode="decimal" min="0" max="24" step="0.25" placeholder="optional">
+      </div>
+      <div class="field">
+        <label for="hoursMode">Hours of</label>
+        <select id="hoursMode"><option value="talk">my talking</option><option value="conv">conversation</option></select>
+      </div>
+      <div class="field" id="shareField" hidden>
+        <label for="share">Your share (%)</label>
+        <input type="number" id="share" inputmode="numeric" min="5" max="100" step="5" placeholder="45">
+      </div>
+    </div>
+    <label class="switch" for="restOn"><input type="checkbox" id="restOn" role="switch"><span class="track" aria-hidden="true"><span class="knob"></span></span><span>Include resting calories</span></label>
     <div class="row">
       <button type="button" id="liveBtn" class="primary" hidden>Record live</button>
       <label class="filebtn" id="fileLabel">Choose a recording
@@ -440,13 +441,14 @@ ul.histlist { list-style: none; padding: 0; gap: 0; color: var(--ink); }
 
   <section class="block">
     <h2>Ingredients</h2>
-    <code>extra kcal = weight (kg) × 0.25 × L × R × hours spoken</code>
+    <code>extra kcal = 0.25 × L × R × resting kcal per hour × hours spoken</code>
     <ul>
-      <li><b>0.25</b> is the extra effort of talking over sitting quietly, in METs. Published tables put it between about 0.1 and 0.3.</li>
+      <li><b>0.25</b> is the extra effort of talking over sitting quietly, in METs: a quarter of your resting burn. Published tables put it between about 0.1 and 0.3.</li>
+      <li><b>Resting kcal per hour.</b> With sex, age and height, from the Mifflin-St Jeor equation, so a younger, taller or male body burns more for the same talking. Without them, 1 kcal per kg of body weight.</li>
       <li><b>L, loudness factor.</b> 1.0 at your normal level. Adds 10% per dB louder and 5% per dB quieter, up to 2.5.</li>
       <li><b>R, pace factor.</b> Your syllable rate divided by your normal rate, kept between 0.7 and 1.5.</li>
       <li><b>Hours spoken.</b> If you leave hours empty, only the moments the mic hears a voice near your normal level are counted. If you enter hours of your talking, that figure is used with the average L and R from the recording. If you enter hours of conversation, it is multiplied by your share: the value you type, or the share measured in the recording, or 45% for the example.</li>
-      <li><b>Resting calories</b>, when included, are added for the same time: the hours you entered, or the full length of the recording. With sex, age and height they come from the Mifflin-St Jeor equation; without them, from 1 kcal per kg per hour.</li>
+      <li><b>Resting calories</b>, when included, are the same resting rate over the whole time: the hours you entered, or the full length of the recording.</li>
       <li>The L and R slopes are assumptions. Studies show louder and faster speech costs more, but not by how much per dB or per syllable.</li>
     </ul>
     <p class="note">The full method, its sources and its limits are in the <a href="https://github.com/cummadis/talk-calorie-counter#readme">README on GitHub</a>.</p>
@@ -559,6 +561,16 @@ function analyze(db, dt, calib, kg) {
   return out;
 }
 
+// Resting kcal per hour: Mifflin-St Jeor when sex, age and height (cm) are all known,
+// else 1 kcal per kg per hour (the textbook 1 MET).
+function restingPerHour(kg, sex, age, cm) {
+  if ((sex === "m" || sex === "f") && age > 0 && cm > 0) {
+    var day = 10 * kg + 6.25 * cm - 5 * age + (sex === "m" ? 5 : -161);
+    return { perHour: Math.max(0, day) / 24, personal: true };
+  }
+  return { perHour: kg, personal: false };
+}
+
 // A made-up three-minute chat, so the page shows a working result before any clip is chosen.
 function exampleFrames() {
   var dt = 0.02, seed = 7;
@@ -617,13 +629,9 @@ function exampleFrames() {
   }
   // resting kcal per hour: Mifflin-St Jeor when sex, age and height are all set, else 1 kcal per kg per hour
   function restPerHour() {
-    var sex = $("sex").value, age = parseFloat($("age").value), ht = parseFloat($("height").value);
+    var ht = parseFloat($("height").value);
     if ($("unit").value === "lb") ht = ht * 2.54;
-    if (sex && isFinite(age) && age > 0 && isFinite(ht) && ht > 0) {
-      var day = 10 * kg() + 6.25 * ht - 5 * age + (sex === "m" ? 5 : -161);
-      return { perHour: Math.max(0, day) / 24, personal: true };
-    }
-    return { perHour: kg(), personal: false };
+    return restingPerHour(kg(), $("sex").value, parseFloat($("age").value), ht);
   }
   function fmt(v) { return v < 100 ? v.toFixed(1) : String(Math.round(v)); }
   // food comparison: an almond is about 7 kcal
@@ -663,25 +671,25 @@ function exampleFrames() {
     var sp = parseFloat($("share").value);
     var sharePct = isFinite(sp) && sp > 0 && sp <= 100 ? sp : measured;
     var talkHrs = useHours ? (conv ? hrs * sharePct / 100 : hrs) : r.voicedSec / 3600;
-    var shown = useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * talkHrs : 0) : r.kcal;
+    // talking cost is relative to your own resting rate (1 kcal per kg per hour unless sex, age and height are set)
+    var rp = restPerHour();
+    var shown = (useHours ? (r.ok ? kg() * 0.25 * r.meanL * r.meanR * talkHrs : 0) : r.kcal) * (rp.perHour / kg());
     var hWord = hrs + (hrs === 1 ? " hour" : " hours");
     $("serving").textContent = !useHours ? "1 recording (" + mmss(r.duration) + ")"
       : conv ? hWord + " of conversation, you talking " + Math.round(sharePct) + "%"
       : hWord + " of talking like this";
     var restOn = $("restOn").checked;
-    $("restFields").hidden = !restOn;
     $("heightLabel").textContent = $("unit").value === "lb" ? "Height (in)" : "Height (cm)";
     $("height").placeholder = $("unit").value === "lb" ? "inches" : "cm";
     var talk = shown;
     if (restOn) {
-      var rp = restPerHour();
       var restK = rp.perHour * (useHours ? hrs : r.duration / 3600);
       shown = talk + restK;
       $("sRest").textContent = fmt(restK) + " kcal";
       $("sTalk").textContent = fmt(talk) + " kcal";
       $("footText").textContent = "Total adds what your body burns at rest over the same time" + (rp.personal ? ", from your sex, age and height." : ", at 1 kcal per kg per hour.");
     } else {
-      $("footText").textContent = "Extra calories are on top of what you would burn sitting quietly.";
+      $("footText").textContent = "Extra calories are on top of what you would burn sitting quietly" + (rp.personal ? ", scaled to your resting rate of " + Math.round(rp.perHour) + " kcal per hour." : ".");
     }
     $("rowRest").hidden = !restOn;
     $("rowTalk").hidden = !restOn;

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const core = html.split("/*CORE*/")[1].split("/*ENDCORE*/")[0];
-const { analyze } = new Function(core + "; return { analyze };")();
+const { analyze, restingPerHour } = new Function(core + "; return { analyze, restingPerHour };")();
 
 // Synthetic loudness track: speech is a sine wave in dB (one peak per syllable) with a short pause every 3.2 s.
 function clip(segments, seed = 1) {
@@ -86,4 +86,16 @@ test("your normal voice reads as normal even when syllables are peaky", () => {
   }
   const r = analyze(Float32Array.from(db), dt, null, 70);
   assert.ok(Math.abs(r.meanL - 1) < 0.1, `loudness factor ${r.meanL}`);
+});
+
+test("without sex, age and height, resting rate is 1 kcal per kg per hour", () => {
+  assert.deepEqual(restingPerHour(70, "", NaN, NaN), { perHour: 70, personal: false });
+});
+
+test("resting rate follows Mifflin-St Jeor and falls with age", () => {
+  const young = restingPerHour(70, "m", 30, 178);
+  const older = restingPerHour(70, "f", 70, 160);
+  assert.ok(Math.abs(young.perHour - (700 + 1112.5 - 150 + 5) / 24) < 1e-9);
+  assert.ok(Math.abs(older.perHour - (700 + 1000 - 350 - 161) / 24) < 1e-9);
+  assert.ok(restingPerHour(70, "m", 70, 178).perHour < young.perHour);
 });

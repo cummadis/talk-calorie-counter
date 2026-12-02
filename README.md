@@ -8,7 +8,7 @@ It is a fun estimate, not a medical or fitness measurement. The science behind t
 
 ## How to use it
 
-1. Enter your weight.
+1. Enter your weight. Optionally add sex, age and height for a more personal estimate.
 2. First time: tap **Record my normal voice** and read the passage on screen for 30 seconds. Later recordings are compared with it.
 3. Tap **Record live** and talk, or choose an audio recording.
 4. Optional: enter **Hours** to scale the result to a longer stretch, and choose whether those hours are **my talking** or a **conversation**.
@@ -27,18 +27,31 @@ It then opens full screen with its own icon, and works offline after the first v
 ## The equation
 
 ```
-extra kcal = weight (kg) × 0.25 × L × R × hours spoken
+extra kcal = 0.25 × L × R × resting kcal per hour × hours spoken
 ```
 
 | Term | Meaning |
 |---|---|
-| weight | Body weight in kg. Energy cost in METs scales with body mass. |
-| 0.25 | Extra effort of talking over sitting quietly, in METs. |
+| 0.25 | Extra effort of talking over sitting quietly, in METs: a quarter of your resting burn. |
+| resting kcal per hour | Your own resting rate if sex, age and height are set (Mifflin-St Jeor ÷ 24), otherwise 1 kcal per kg of body weight. |
 | L | Loudness factor. 1.0 at your normal speaking level. |
 | R | Pace factor. 1.0 at your normal syllable rate. |
 | hours spoken | Time your voice was actually going, not the length of the conversation. |
 
-One MET is roughly 1 kcal per kg of body weight per hour, the energy cost of sitting quietly. So `weight × METs × hours` gives kcal.
+A MET is a multiple of resting metabolism. Textbooks set 1 MET at 1 kcal per kg per hour, so without personal details the equation becomes `weight × 0.25 × L × R × hours`.
+
+### Why age, sex and height matter
+
+The textbook MET assumes everyone burns the same at rest per kg of body weight. That value came from a single 70 kg, 40-year-old man, and it overstates resting burn for many people, by about 35% on average in one mixed group (Byrne et al. 2005). The gap is largest in older adults: across 23 studies of people aged 60 and over, average resting oxygen use was 2.7 mL/kg/min against the standard 3.5. The older-adults Compendium now uses 2.7 for that reason.
+
+The speech studies measured talking as an increase over each person's own resting rate. So when sex, age and height are entered, the page applies the 0.25 MET increase to your Mifflin-St Jeor resting rate instead of the textbook one. For example, at 70 kg:
+
+| Person | Resting rate | Talking calories vs textbook |
+|---|---|---|
+| Man, 30, 178 cm | ~69 kcal/h | about the same |
+| Woman, 70, 160 cm | ~50 kcal/h | about 29% lower |
+
+Body composition matters more than age itself. In Byrne et al., fat and lean mass explained 62% of the variation in resting oxygen use, and age 14%. Age shows up partly through muscle loss, which Mifflin-St Jeor captures only roughly.
 
 ### Why 0.25 METs
 
@@ -80,19 +93,19 @@ Your share is the percentage you type, otherwise the share of the recording in w
 
 ### Resting calories (optional)
 
-When **Include resting calories** is on, the page adds what your body burns at rest over the same time:
+When **Include resting calories** is on, the page adds your resting rate (the same one used above) over the same time:
 
 - the hours you entered, or
 - the full length of the recording, if hours is empty.
 
 The resting rate comes from one of two sources:
 
-- **Personal:** with sex, age and height set, the Mifflin-St Jeor equation:
+- **Personal:** with sex, age and height set, the Mifflin-St Jeor equation, divided by 24:
   - men: `10 × weight (kg) + 6.25 × height (cm) − 5 × age + 5` kcal per day
   - women: `10 × weight (kg) + 6.25 × height (cm) − 5 × age − 161` kcal per day
 - **Default:** without them, 1 kcal per kg per hour (1 MET).
 
-Talking calories are unchanged either way; the page shows both lines and their sum.
+The page shows resting and talking calories on separate lines and their sum.
 
 ## How the audio is measured
 
@@ -128,6 +141,7 @@ Weight, settings, calibration and history are kept in your browser's local stora
 - the loudness factor never passes 2.5
 - a quieter, farther voice is not counted as yours
 - your normal voice reads as normal even when syllables are peaky
+- resting rate falls back to 1 kcal per kg per hour, follows Mifflin-St Jeor when details are given, and falls with age
 
 Run them with Node 20 or newer:
 
@@ -159,4 +173,7 @@ MIT. See [LICENSE](LICENSE).
 - MET values for sitting and talking (Compendium codes 07021, 09055): https://pmc.ncbi.nlm.nih.gov/articles/PMC6747086/table/ijerph-16-03126-t001
 - Russell BA, Cerny FJ, Stathopoulos ET. *Effects of varied vocal intensity on ventilation and energy expenditure in women and men.* J Speech Lang Hear Res. 1998;41(2):239–248. https://doi.org/10.1044/jslhr.4102.239
 - Moon SJ, Lindblom B. *Two experiments on oxygen consumption during speech production: vocal effort and speaking tempo.* Proc. ICPhS 2003. https://www.internationalphoneticassociation.org/icphs-proceedings/ICPhS2003/papers/p15_3129.pdf
+- Byrne NM et al. *Metabolic equivalent: one size does not fit all.* J Appl Physiol. 2005. https://pubmed.ncbi.nlm.nih.gov/15831804/
+- *Resting oxygen uptake value of 1 metabolic equivalent of task in older adults: a systematic review and descriptive analysis.* Sports Med. 2021. https://doi.org/10.1007/s40279-021-01539-1
+- *Older Adult Compendium of Physical Activities.* 2024. https://pmc.ncbi.nlm.nih.gov/articles/pmid/38242593
 - Mifflin MD, St Jeor ST et al. *A new predictive equation for resting energy expenditure in healthy individuals.* Am J Clin Nutr. 1990;51:241–247.
